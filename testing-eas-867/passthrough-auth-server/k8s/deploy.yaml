@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: passthrough-grpc-deployment
+  labels:
+    app: passthrough-grpc
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: passthrough-grpc
+  template:
+    metadata:
+      labels:
+        app: passthrough-grpc
+    spec:
+      containers:
+        - name: passthrough-grpc
+          image: passthrough-auth-server
+          imagePullPolicy: Never
+          command:
+            - "/app/server"
+          args:
+            - -plain-port=9080
+            - -tls-port=9443
+            - -tls-cert-file=/etc/tls/tls.crt
+            - -tls-key-file=/etc/tls/tls.key
+            - -root-ca-file=/etc/tls/ca.crt
+          env:
+            - name: GODEBUG
+              value: tlsdebug=1,handshake=1
+            - name: GRPC_GO_LOG_VERBOSITY_LEVEL
+              value: "99"
+            - name: GRPC_GO_LOG_SEVERITY_LEVEL
+              value: info
+          ports:
+            - containerPort: 9080
+            - containerPort: 9443
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/tls
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: server-tls-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: passthrough-grpc
+  labels:
+    service: passthrough-grpc
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 9080
+      protocol: TCP
+      targetPort: 9080
+    - name: https
+      port: 9443
+      protocol: TCP
+      targetPort: 9443
+  selector:
+    app: passthrough-grpc
